@@ -18,14 +18,15 @@ Options:
 
 - `-i SECONDS` refresh interval (default 10; 0 disables auto refresh)
 - `-r RANGE` history range to load: `1 week` (default), `1 month`, `4 months`, `1 year`
-- `-t THEME` colour theme: `classic` (default), `slate`, `frost`, `light` (light terminals), `mono`;
-  also read from `$SLURME_THEME`
+- `-t THEME` colour theme: `dark` (default; Slurman's look) or `light` (the same, mirrored for light
+  terminals); also read from `$SLURME_THEME`
 - `-v` verbose: print every Slurm command to the info panel
 
 ## Keys
 
 | Key | Action |
 | --- | --- |
+| `Tab` / `Shift-Tab` | next / previous tab |
 | `j` / `g` / `h` | Jobs / GPUs / History tab; pressed again, toggles its filter (running jobs, available nodes, completed jobs) |
 | `J` | Jobs: my jobs or all users |
 | `H` | History: cycle the time range |
@@ -36,8 +37,8 @@ Options:
 | `l` | open the job's log in `less` (`F` follows new output, `q` returns) |
 | `G` | `gpustat` on the job's nodes |
 | `S` | shell on the job's node (`srun --overlap --pty`) |
-| `r` | refresh |
-| `T` | cycle the colour theme |
+| `r` | refresh, and clear the info box |
+| `T` | switch between the dark and light theme |
 | `q` | back; on the Jobs tab, quit (`Ctrl-C` quits anywhere) |
 
 The footer lists the keys that work in the current view.

@@ -19,53 +19,49 @@ TABLES = ("job", "node", "history")
 TAB_ORDER = ("node", "history", "job")
 MAX_COL_WIDTH = 60
 
-# Colour themes. Each element: (fg, bg) in the 256-colour palette, (fg, bg) for 8-colour terminals,
-# and extra attributes. -1 is the terminal's default colour.
-B, U, R = curses.A_BOLD, curses.A_UNDERLINE, curses.A_REVERSE
+# Two themes. Each element: (fg, bg) in the 256-colour palette, (fg, bg) for 8-colour terminals, and
+# attributes. "dark" is Slurman's look (Textual's dark theme: background #121212, primary #0178D4,
+# accent #ffa62b): a bold header strip, dimmed inactive tabs over a line highlighted blue under the
+# active one, a bold header band, a blue cell cursor, selected jobs bold on orange3, a white "Info" box
+# and keys in orange on #303030. "light" mirrors it: the greys inverted, the same blue and orange accents.
+B, R = curses.A_BOLD, curses.A_REVERSE
 K8, R8, G8, Y8, BL8, M8, C8, W8 = range(8)
 THEMES = {
-    "slate": {
-        "title": ((255, 24), (W8, BL8), B), "tab": ((250, -1), (-1, -1), 0), "tab_active": ((16, 110), (K8, C8), B),
-        "header": ((110, -1), (C8, -1), B | U), "header_cursor": ((16, 110), (K8, C8), B),
-        "cursor": ((255, 238), (-1, -1), R), "selected": ((16, 179), (K8, Y8), 0),
-        "selected_cursor": ((16, 214), (K8, Y8), B | U), "key": ((16, 110), (K8, C8), B),
-        "label": ((250, 236), (-1, -1), 0), "border": ((240, -1), (BL8, -1), 0), "error": ((203, -1), (R8, -1), B),
-    },
-    "frost": {
-        "title": ((236, 152), (K8, C8), B), "tab": ((250, -1), (-1, -1), 0), "tab_active": ((236, 109), (K8, C8), B),
-        "header": ((109, -1), (C8, -1), B | U), "header_cursor": ((236, 109), (K8, C8), B),
-        "cursor": ((255, 60), (W8, BL8), 0), "selected": ((236, 151), (K8, G8), 0),
-        "selected_cursor": ((236, 115), (K8, G8), B | U), "key": ((236, 109), (K8, C8), B),
-        "label": ((250, 237), (-1, -1), 0), "border": ((60, -1), (BL8, -1), 0), "error": ((174, -1), (R8, -1), B),
-    },
-    "classic": {
-        "title": ((231, 238), (W8, K8), B), "tab": ((248, -1), (-1, -1), 0), "tab_active": ((231, 25), (W8, BL8), B | U),
-        "header": ((222, -1), (Y8, -1), B), "header_cursor": ((16, 222), (K8, Y8), B),
-        "cursor": ((231, 25), (W8, BL8), 0), "selected": ((16, 172), (K8, Y8), B),
-        "selected_cursor": ((16, 208), (K8, Y8), B | U), "key": ((16, 222), (K8, Y8), B),
-        "label": ((252, 236), (-1, -1), 0), "border": ((242, -1), (-1, -1), 0), "error": ((196, -1), (R8, -1), B),
+    "dark": {
+        "base": ((253, 233), (W8, K8), 0), "title": ((253, 234), (W8, K8), B),
+        "tab": ((244, 233), (W8, K8), B), "tab_active": ((231, 32), (W8, BL8), B),
+        "header": ((253, 233), (W8, K8), B),
+        "cursor": ((253, 234), (W8, K8), 0), "cell": ((231, 32), (W8, BL8), B),
+        "selected": ((16, 221), (K8, Y8), B), "selected_cursor": ((16, 215), (K8, Y8), B),
+        "key": ((221, 236), (Y8, K8), B), "label": ((253, 236), (W8, K8), 0),
+        "border": ((255, 233), (W8, K8), 0), "box_title": ((255, 233), (W8, K8), B),
+        "error": ((167, 233), (R8, K8), B),
     },
     "light": {
-        "title": ((255, 25), (W8, BL8), B), "tab": ((240, -1), (-1, -1), 0), "tab_active": ((255, 25), (W8, BL8), B),
-        "header": ((25, -1), (BL8, -1), B | U), "header_cursor": ((255, 25), (W8, BL8), B),
-        "cursor": ((16, 153), (K8, C8), 0), "selected": ((16, 222), (K8, Y8), 0),
-        "selected_cursor": ((16, 214), (K8, Y8), B | U), "key": ((255, 25), (W8, BL8), B),
-        "label": ((238, 254), (-1, -1), 0), "border": ((245, -1), (-1, -1), 0), "error": ((160, -1), (R8, -1), B),
-    },
-    "mono": {
-        "title": (None, None, R | B), "tab": (None, None, 0), "tab_active": (None, None, R | B),
-        "header": (None, None, B | U), "header_cursor": (None, None, R | B), "cursor": (None, None, R),
-        "selected": (None, None, B | U), "selected_cursor": (None, None, R | B | U), "key": (None, None, R | B),
-        "label": (None, None, 0), "border": (None, None, curses.A_DIM), "error": (None, None, B),
+        "base": ((234, 231), (K8, W8), 0), "title": ((234, 254), (K8, W8), B),
+        "tab": ((244, 231), (K8, W8), B), "tab_active": ((234, 153), (K8, C8), B),
+        "header": ((234, 231), (K8, W8), B),
+        "cursor": ((234, 254), (K8, W8), 0), "cell": ((234, 153), (K8, C8), B),
+        "selected": ((16, 221), (K8, Y8), B), "selected_cursor": ((16, 215), (K8, Y8), B),
+        "key": ((32, 255), (BL8, W8), B), "label": ((234, 255), (K8, W8), 0),
+        "border": ((234, 231), (K8, W8), 0), "box_title": ((234, 231), (K8, W8), B),
+        "error": ((124, 231), (R8, W8), B),
     },
 }
-DEFAULT_THEME = "classic"
+DEFAULT_THEME = "dark"
+ELEMENTS = list(THEMES["dark"])
+# without colour support: attributes only, so the tabs, cursor and selection stay visible
+MONO = {"base": 0, "title": R | B, "tab": 0, "tab_active": R | B, "header": B,
+        "cursor": R, "cell": R | B, "selected": B, "selected_cursor": R | B, "key": R | B, "label": 0,
+        "border": 0, "box_title": B, "error": B}
 
 # stages in which each action is allowed (actions not listed are always allowed)
 ACTION_STAGES = {
     "display_nodes": TABLES,
     "display_history_jobs": TABLES,
     "display_jobs": TABLES,
+    "next_tab": TABLES,
+    "prev_tab": TABLES,
     "select": ("job", "select"),
     "select_inverse": ("job", "select"),
     "refresh": TABLES,
@@ -81,6 +77,7 @@ ACTION_STAGES = {
 
 # (key, action, label) as shown in the footer
 BINDINGS = [
+    ("tab", "next_tab", "Switch"),
     ("g", "display_nodes", "GPUs"),
     ("h", "display_history_jobs", "History"),
     ("j", "display_jobs", "Jobs"),
@@ -98,7 +95,7 @@ BINDINGS = [
     ("H", "toggle_history_range", "Range"),
     ("T", "cycle_theme", "Theme"),
 ]
-KEYS = {(" " if key == "space" else "\n" if key == "enter" else key): action for key, action, _ in BINDINGS}
+KEYS = {{"space": " ", "enter": "\n", "tab": "\t"}.get(key, key): action for key, action, _ in BINDINGS}
 
 
 def version():
@@ -128,6 +125,8 @@ class Slurme:
         self.last_auto = time.time()
         self.theme = theme if theme in THEMES else DEFAULT_THEME
         self.style = {}
+        # box-drawing characters need a UTF-8 terminal; otherwise plain ASCII
+        self.unicode = locale.getpreferredencoding(False).lower().replace("-", "") == "utf8"
         self.version = version()
 
     # ------------------------------------------------------------------ messages and errors
@@ -221,7 +220,7 @@ class Slurme:
     # ------------------------------------------------------------------ drawing
     def setup_colors(self):
         theme = THEMES[self.theme]
-        colors = curses.has_colors() and self.theme != "mono"
+        colors = curses.has_colors()
         if colors:
             curses.start_color()
             try:
@@ -230,13 +229,16 @@ class Slurme:
             except curses.error:
                 default = curses.COLOR_BLACK
             rich = curses.COLORS >= 256
-        for i, (name, (c256, c8, extra)) in enumerate(theme.items(), 1):
-            if colors and c256 is not None:
+        for i, name in enumerate(ELEMENTS, 1):
+            c256, c8, extra = theme[name]
+            if colors:
                 fg, bg = c256 if rich else c8
                 curses.init_pair(i, default if fg == -1 else fg, default if bg == -1 else bg)
                 self.style[name] = curses.color_pair(i) | extra
-            else:  # no colours: every theme looks like mono, so cursor and selection stay visible
-                self.style[name] = THEMES["mono"][name][2]
+            else:
+                self.style[name] = MONO[name]
+        self.scr.bkgd(" ", self.style["base"])  # the whole screen's background (Slurman paints #121212)
+        self.box = "┌┐└┘─│" if self.unicode else "++++-|"
 
     def put(self, y, x, text, attr=0):
         H, W = self.scr.getmaxyx()
@@ -256,34 +258,46 @@ class Slurme:
         scr.erase()
         H, W = scr.getmaxyx()
         st = self.style
-        # title bar: name centred, host and clock on the right
+        tl, tr, bl, br, hz, vt = self.box
+        # header strip: title centred as in Slurman ("Slurman (v1.3.0)"), host and clock on the right
         self.bar(0, st["title"])
-        title = f"Slurme v{self.version}"
+        title = f"Slurme (v{self.version})"
         self.put(0, max(0, (W - len(title)) // 2), title, st["title"])
+        if self.unicode:
+            self.put(0, 1, "⭘", st["title"])  # Textual's header icon
         clock = f"{HOSTNAME} | {datetime.now():%H:%M:%S} "
         if len(clock) + len(title) + 4 < W:
             self.put(0, W - len(clock), clock, st["title"])
-        # tabs, centred
+        # tabs: equal widths, label centred; the active tab is tinted
         s = self.stats
         labels = {"node": f"GPUs: {s.get('ngpus_avail', 0)}/{s.get('ngpus', 0)}",
                   "history": f"History: {s.get('nhistory_completed', 0)}/{s.get('nhistory', 0)}",
                   "job": f"Jobs: {s.get('njobs_running', 0)}/{s.get('njobs', 0)}"}
-        parts = [f"  {labels[tab]}  " for tab in TAB_ORDER]
-        x = max(0, (W - sum(len(p) for p in parts) - 2 * (len(parts) - 1)) // 2)
-        for tab, part in zip(TAB_ORDER, parts):
-            self.put(1, x, part, st["tab_active"] if tab == self.active else st["tab"])
-            x += len(part) + 2
-        # table, info panel, footer
+        width = W // len(TAB_ORDER)
+        for i, tab in enumerate(TAB_ORDER):  # the last tab takes the remainder
+            w = width if i < len(TAB_ORDER) - 1 else W - i * width
+            active = tab == self.active
+            style = st["tab_active"] if active else st["tab"]
+            self.put(1, i * width, labels[tab][:w].center(w), style)
+        # table, the Info box, footer
         footer_y = H - 1
         info_h = max(3, H // 5)
-        info_y = footer_y - info_h - 1
-        position = self.draw_table(self.active, 3, info_y - 1) or ""
-        border = "-- Info " + "-" * max(0, W - 9 - len(position) - 2) + position + "--"
-        self.put(info_y, 0, border, st["border"])
+        top = footer_y - info_h - 2  # the box: top border, info_h lines, bottom border
+        position = self.draw_table(self.active, 2, top - 1) or ""
+        self.put(top, 0, tl + hz * (W - 2) + tr, st["border"])
+        self.put(top, 2, " Info ", st["box_title"])
+        if position:
+            self.put(top, max(9, W - len(position) - 2), position, st["border"])
         with self.info_lock:
             lines = self.info[-info_h:]
-        for i, line in enumerate(lines):
-            self.put(info_y + 1 + i, 1, line, st["error"] if "Error (" in line else 0)
+        for i in range(info_h):
+            y = top + 1 + i
+            self.put(y, 0, vt, st["border"])
+            self.put(y, W - 1, vt, st["border"])
+            if i < len(lines):
+                line = lines[i][:W - 4]
+                self.put(y, 2, line, st["error"] if "Error (" in line else 0)
+        self.put(top + info_h + 1, 0, bl + hz * (W - 2) + br, st["border"])
         self.draw_footer(footer_y)
         scr.refresh()
 
@@ -310,9 +324,10 @@ class Slurme:
         def cell(text, width):
             return text[:width - 1] + "~" if len(text) > width else text.ljust(width)
 
+        self.bar(y0, st["header"])  # the header row is a band across the screen, as in Slurman's table
         x = 1
         for j in range(left, len(columns)):
-            self.put(y0, x, cell(columns[j], widths[j]), st["header_cursor"] if j == col_cur else st["header"])
+            self.put(y0, x - 1, " " + cell(columns[j], widths[j]) + " ", st["header"])
             x += widths[j] + 2
         selected = set(self.selected) if table == "job" else set()
         for i in range(self.top[table], min(len(rows), self.top[table] + n)):
@@ -325,7 +340,10 @@ class Slurme:
                 self.bar(y, style)  # the whole row, edge to edge
             x = 1
             for j in range(left, len(columns)):
-                self.put(y, x, cell(row[j], widths[j]), style | (curses.A_BOLD if is_cur and j == col_cur else 0))
+                if is_cur and j == col_cur:  # the cell cursor, as in Slurman: the cell that s sorts by
+                    self.put(y, x - 1, " " + cell(row[j], widths[j]) + " ", st["cell"])
+                else:
+                    self.put(y, x, cell(row[j], widths[j]), style)
                 x += widths[j] + 2
         if not rows:
             self.put(y0 + 1, 2, "(nothing to show)", curses.A_DIM)
@@ -336,14 +354,14 @@ class Slurme:
         W = self.scr.getmaxyx()[1]
         self.bar(y, st["label"])
         x = 0
-        for key, action, label in BINDINGS:
+        for key, action, label in BINDINGS:  # Textual's footer: " key label " with the key in the accent colour
             if not self.allowed(action):
                 continue
             if x + len(key) + len(label) + 4 >= W:
                 break
-            self.put(y, x, f" {key} ", st["key"])
-            self.put(y, x + len(key) + 2, f" {label} ", st["label"])
-            x += len(key) + len(label) + 4
+            self.put(y, x, f" {key}", st["key"])
+            self.put(y, x + len(key) + 1, f" {label} ", st["label"])
+            x += len(key) + len(label) + 3
         theme = f" theme: {self.theme} "
         if x + len(theme) < W - 1:
             self.put(y, W - len(theme) - 1, theme, st["label"])
@@ -374,6 +392,19 @@ class Slurme:
         self.action = self.active = tab
         self.fetch(tab)
         self.tab_prompt(tab)
+
+    def switch_tab(self, step):
+        """Tab / Shift-Tab: the next or previous tab, left to right, without toggling any filter."""
+        tab = TAB_ORDER[(TAB_ORDER.index(self.active) + step) % len(TAB_ORDER)]
+        self.action = self.active = tab
+        self.fetch(tab)
+        self.tab_prompt(tab)
+
+    def action_next_tab(self):
+        self.switch_tab(1)
+
+    def action_prev_tab(self):
+        self.switch_tab(-1)
 
     def action_display_nodes(self):
         self.show_tab("node", "only_available_nodes")
@@ -428,6 +459,7 @@ class Slurme:
 
     def action_refresh(self):
         self.fetch(self.action)
+        self.tab_prompt(self.action)  # clears the info box (unless verbose), leaving the tab's hint
 
     def action_confirm(self):
         result = subprocess.run(["scancel", *self.delete_ids.split()], capture_output=True, text=True)
@@ -538,7 +570,7 @@ class Slurme:
         if k == curses.KEY_RESIZE or self.navigate(k):
             return
         key = "\n" if k in (curses.KEY_ENTER, 10, 13) else chr(k) if 0 <= k < 256 else None
-        action = KEYS.get(key)
+        action = "prev_tab" if k == curses.KEY_BTAB else KEYS.get(key)
         if action and self.allowed(action):
             try:
                 getattr(self, f"action_{action}")()

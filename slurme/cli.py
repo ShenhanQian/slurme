@@ -1,6 +1,7 @@
 from argparse import ArgumentParser
 
 from . import run_ui
+from .ui import THEMES
 
 
 def main():
@@ -24,8 +25,8 @@ def main():
     parser.add_argument(
         "-t",
         "--theme",
-        choices=["slate", "frost", "classic", "light", "mono"],
-        help="colour theme (default: $SLURME_THEME or classic); press T in the UI to try them",
+        choices=list(THEMES),
+        help="colour theme: dark (default; Slurman's look) or light; also $SLURME_THEME; T switches",
     )
     args = parser.parse_args()
     run_ui(
