@@ -310,8 +310,10 @@ class Slurme:
         if not columns:
             self.put(y0 + 1, 2, "loading..." if table not in self.loaded else "(nothing to show)", curses.A_DIM)
             return ""
-        widths = [min(MAX_COL_WIDTH, max([len(c)] + [len(r[i]) for r in rows])) for i, c in enumerate(columns)]
         row_cur, col_cur = self.cursor[table]
+        # columns are capped at MAX_COL_WIDTH, except the cursor column, which widens to show its full text
+        widths = [min(MAX_COL_WIDTH if i != col_cur else max(MAX_COL_WIDTH, W - 3),
+                      max([len(c)] + [len(r[i]) for r in rows])) for i, c in enumerate(columns)]
         # horizontal scroll: keep the cursor column on screen
         left = min(self.left[table], col_cur)
         while left < col_cur and sum(w + 2 for w in widths[left:col_cur + 1]) > W - 1:

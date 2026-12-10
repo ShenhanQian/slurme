@@ -41,7 +41,7 @@ Options:
 | `j` / `g` / `h` | Jobs / GPUs / History tab; pressed again, toggles its filter (running jobs, available nodes, completed jobs) |
 | `J` | Jobs: my jobs or all users |
 | `H` | History: cycle the time range |
-| arrows, `PgUp` `PgDn`, `Home` `End` | move the cursor; left and right pick the column to sort by |
+| arrows, `PgUp` `PgDn`, `Home` `End` | move the cursor; left and right pick the column to sort by, which widens to show long values in full |
 | `s` | sort by the column under the cursor (again: reverse) |
 | `space` / `v` | select a job / invert the selection (selected rows are highlighted across the full width) |
 | `d`, then `Enter` | cancel the selected job(s); `q` aborts |
