@@ -5,13 +5,24 @@ and past jobs. Slurme is a curses port of [Slurman](https://github.com/ShenhanQi
 derived from [SlurmUI](https://github.com/SirWyver/slurmui). It runs on Python 3.8+ with nothing but
 the standard library; `gpustat` is only needed for the per-job GPU view.
 
-On LRZ AI it shows your jobs about 0.15–0.4 s after starting (Slurman: 0.7–2.9 s).
+It shows your jobs about 0.15–0.4 s after starting, where Slurman takes 0.7–2.9 s.
 
 ## Install and run
 
+From PyPI:
+
 ```shell
-pip install -e .        # from a clone of this repository
-slurme                  # or, without installing: PYTHONPATH=/path/to/slurme python3 -m slurme
+pip install slurme
+slurme
+```
+
+For local development, install an editable copy from a clone:
+
+```shell
+git clone https://github.com/ShenhanQian/slurme.git
+cd slurme
+pip install -e .
+slurme                  # or, without installing: python3 -m slurme (from the repository root)
 ```
 
 Options:
