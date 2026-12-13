@@ -1,4 +1,4 @@
-"""Curses terminal UI for Slurm: jobs, GPUs and history; logs open in less."""
+"""Curses terminal UI for Slurm: jobs, GPUs and history; the hovered job's log below, full logs in less."""
 import curses
 import importlib.metadata
 import locale
@@ -37,6 +37,9 @@ THEMES = {
         "key": ((221, 236), (Y8, K8), B), "label": ((253, 236), (W8, K8), 0),
         "border": ((255, 233), (W8, K8), 0), "box_title": ((255, 233), (W8, K8), B),
         "error": ((167, 233), (R8, K8), B),
+        "running": ((114, 233), (G8, K8), B), "pending": ((222, 233), (Y8, K8), 0),
+        "failed": ((203, 233), (R8, K8), B), "stopped": ((176, 233), (M8, K8), 0),
+        "done": ((244, 233), (W8, K8), 0),
     },
     "light": {
         "base": ((234, 231), (K8, W8), 0), "title": ((234, 254), (K8, W8), B),
@@ -47,6 +50,9 @@ THEMES = {
         "key": ((32, 255), (BL8, W8), B), "label": ((234, 255), (K8, W8), 0),
         "border": ((234, 231), (K8, W8), 0), "box_title": ((234, 231), (K8, W8), B),
         "error": ((124, 231), (R8, W8), B),
+        "running": ((28, 231), (G8, W8), B), "pending": ((130, 231), (Y8, W8), 0),
+        "failed": ((160, 231), (R8, W8), B), "stopped": ((90, 231), (M8, W8), 0),
+        "done": ((246, 231), (K8, W8), 0),
     },
 }
 DEFAULT_THEME = "dark"
@@ -54,7 +60,26 @@ ELEMENTS = list(THEMES["dark"])
 # without colour support: attributes only, so the tabs, cursor and selection stay visible
 MONO = {"base": 0, "title": R | B, "tab": R, "tab_active": B, "header": B,
         "cursor": R, "cell": R | B, "selected": B, "selected_cursor": R | B, "key": R | B, "label": 0,
-        "border": 0, "box_title": B, "error": B}
+        "border": 0, "box_title": B, "error": B,
+        "running": B, "pending": 0, "failed": B, "stopped": 0, "done": curses.A_DIM}
+# job states (squeue and sacct) to the state colours above, the same as slurm-pilot's task states
+STATE_STYLES = {
+    "running": ("RUNNING", "COMPLETING", "CONFIGURING", "STAGE_OUT", "SIGNALING"),
+    "pending": ("PENDING", "REQUEUED", "REQUEUE_HOLD", "REQUEUE_FED", "RESIZING", "SUSPENDED", "RESV_DEL_HOLD"),
+    "failed": ("FAILED", "TIMEOUT", "OUT_OF_MEMORY", "NODE_FAIL", "BOOT_FAIL", "DEADLINE", "SPECIAL_EXIT"),
+    "stopped": ("CANCELLED", "PREEMPTED", "STOPPED", "REVOKED"),
+    "done": ("COMPLETED",),
+}
+STATE_STYLE = {state: name for name, states in STATE_STYLES.items() for state in states}
+
+
+def state_style(text):
+    """The style name for a job state such as "CANCELLED by 123" or "OUT_OF_ME+" (sacct cuts long ones)."""
+    word = text.split()[0].rstrip("+") if text.strip() else ""
+    if word in STATE_STYLE:
+        return STATE_STYLE[word]
+    matches = {STATE_STYLE[s] for s in STATE_STYLE if word and s.startswith(word)}
+    return matches.pop() if len(matches) == 1 else None
 
 # stages in which each action is allowed (actions not listed are always allowed)
 ACTION_STAGES = {
@@ -122,6 +147,8 @@ class Slurme:
         self.stats = {}
         self.selected, self.delete_ids = [], ""
         self.info, self.info_lock = [], threading.Lock()
+        self.logs, self.logs_pending = {}, set()  # job -> its StdOut path, or an Exception; jobs being looked up
+        self.pinned = None  # (job, title, lines): output (gpustat) shown in the box until the cursor leaves the job
         self.lock, self.busy, self.again, self.incoming = threading.Lock(), set(), set(), {}
         self.last_auto = time.time()
         self.theme = theme if theme in THEMES else DEFAULT_THEME
@@ -146,7 +173,7 @@ class Slurme:
             pass
 
     def run(self, cmd, timeout=None):
-        """Run a command; its error output goes to the info panel, never onto the screen."""
+        """Run a command; its error output goes to the message line, never onto the screen."""
         if self.verbose:
             self.write(" ".join(cmd))
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
@@ -218,6 +245,82 @@ class Slurme:
             raise RuntimeError("no job under the cursor")
         return job
 
+    # ------------------------------------------------------------------ the hovered job's log
+    def hovered_log(self):
+        """The hovered job of the Jobs or History tab and its log path (None while it is looked up, or an
+        Exception). History rows carry their StdOut; for the queue it is looked up with scontrol, once."""
+        table = self.active
+        job = self.current_key(table)
+        if job is None:
+            return None, None
+        if table == "history":
+            columns, _ = self.data["history"]
+            row = self.view["history"][self.cursor["history"][0]]
+            if "StdOut" not in columns or not row[columns.index("StdOut")]:
+                return job, RuntimeError("sacct gives no StdOut for this job")
+            name = row[columns.index("JobName")] if "JobName" in columns else ""
+            base, _, task = job.partition("_")  # array jobs: 1234_5
+            path = row[columns.index("StdOut")]
+            for k, v in (("%j", job), ("%x", name), ("%A", base), ("%a", task)):
+                path = path.replace(k, v)
+            return job, path
+        with self.lock:
+            known, pending = job in self.logs, job in self.logs_pending
+            if not known and not pending:
+                self.logs_pending.add(job)
+                threading.Thread(target=self._find_log, args=(job,), daemon=True).start()
+            return job, self.logs.get(job)
+
+    def _find_log(self, job):
+        try:
+            path = data.log_path(job, False, run=self.run_quiet)
+        except Exception as e:  # shown in the box, not as an error message
+            path = e
+        with self.lock:
+            self.logs[job] = path
+            self.logs_pending.discard(job)
+
+    @staticmethod
+    def run_quiet(cmd, timeout=10):
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if p.returncode:
+            raise RuntimeError((p.stderr.strip().splitlines() or [f"exit code {p.returncode}"])[-1])
+        return p.stdout
+
+    @staticmethod
+    def tail(path, n):
+        """The last n lines of a file, as a terminal shows them (a carriage return overwrites the line)."""
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                f.seek(max(0, f.tell() - 65536))
+                text = f.read().decode("utf-8", "replace")
+        except OSError as e:
+            return [f"(cannot read the log: {e.strerror})"]
+        # split on newlines only (splitlines would also split on the \r of progress bars)
+        lines = [line.rstrip("\r").rsplit("\r", 1)[-1].expandtabs() for line in text.split("\n")]
+        if lines and lines[-1] == "":
+            lines.pop()
+        return lines[-n:] if n > 0 else []
+
+    def box_content(self, n):
+        """(title, path or "", lines) for the bottom box: the hovered job's log on the Jobs and History tabs."""
+        if self.active in ("job", "history"):
+            job, path = self.hovered_log()
+            if self.pinned and self.pinned[0] == job:
+                return self.pinned[1], "", self.pinned[2][-n:]
+            self.pinned = None
+            if job is None:
+                return "Log", "", ["(no job)"]
+            if path is None:  # looked up in the background; the box stays empty meanwhile
+                return f"Log of {job}", "", []
+            if isinstance(path, Exception):
+                return f"Log of {job}", "", [f"(no log: {path})"]
+            if not os.path.exists(path):  # a queued job has not written it yet; a past one's was moved or deleted
+                return f"Log of {job}", path, ["(no log file yet)" if self.active == "job" else "(log file not found)"]
+            return f"Log of {job}", path, self.tail(path, n) or ["(empty)"]
+        return "", "", []
+
     # ------------------------------------------------------------------ drawing
     def setup_colors(self):
         theme = THEMES[self.theme]
@@ -260,7 +363,7 @@ class Slurme:
         H, W = scr.getmaxyx()
         st = self.style
         tl, tr, bl, br, hz, vt = self.box
-        # header strip: "Slurme v0.2.2" centred, the version faint; host and clock on the right
+        # header strip: "Slurme v0.2.3" centred, the version faint; host and clock on the right
         self.bar(0, st["title"])
         name, ver = "Slurme", f" v{self.version}"
         title = name + ver
@@ -285,17 +388,30 @@ class Slurme:
             style = st["tab_active"] if tab == self.active else st["tab"]
             for row, text in ((2, labels[tab][:w]), (3, "")):
                 self.put(row, i * width, text.center(w), style)
-        # table, the Info box, footer
+        # table, the hovered job's log in a box (Jobs and History tabs), the message bar, the footer
         footer_y = H - 1
+        message_y = H - 2
+        if self.active == "node":  # no box: the table reaches the message bar, its position on the right of it
+            position = self.draw_table(self.active, 4, message_y - 1) or ""
+            self.draw_message(message_y, position)
+            self.draw_footer(footer_y)
+            scr.refresh()
+            return
         info_h = max(3, H // 5)
-        top = footer_y - info_h - 2  # the box: top border, info_h lines, bottom border
+        top = message_y - info_h - 2  # the box: top border, info_h lines, bottom border
+        rows = len(self.view[self.active]) if self.active in self.loaded else 0
+        if self.active in self.loaded and 4 + 1 + rows + 1 < top:  # a short table: the log takes the space below it
+            top = 4 + 1 + rows + 1  # header, rows, one blank line
+            info_h = message_y - top - 2
         position = self.draw_table(self.active, 4, top - 1) or ""  # below the title strip and the tabs
+        box_title, path, lines = self.box_content(info_h)
         self.put(top, 0, tl + hz * (W - 2) + tr, st["border"])
-        self.put(top, 2, " Info ", st["box_title"])
+        if path:  # "Log of 1234: /path/to/out", the path clipped from the left (its end tells logs apart)
+            room = max(8, W - 8 - len(box_title) - 2 - (len(position) + 2 if position else 0))
+            box_title += ": " + (path if len(path) <= room else "..." + path[len(path) - room + 3:])
+        self.put(top, 2, f" {box_title} ", st["box_title"])
         if position:
             self.put(top, max(9, W - len(position) - 2), position, st["border"])
-        with self.info_lock:
-            lines = self.info[-info_h:]
         for i in range(info_h):
             y = top + 1 + i
             self.put(y, 0, vt, st["border"])
@@ -304,6 +420,7 @@ class Slurme:
                 line = lines[i][:W - 4]
                 self.put(y, 2, line, st["error"] if "Error (" in line else 0)
         self.put(top + info_h + 1, 0, bl + hz * (W - 2) + br, st["border"])
+        self.draw_message(message_y)
         self.draw_footer(footer_y)
         scr.refresh()
 
@@ -338,6 +455,7 @@ class Slurme:
             self.put(y0, x - 1, " " + cell(columns[j], widths[j]) + " ", st["header"])
             x += widths[j] + 2
         selected = set(self.selected) if table == "job" else set()
+        state_col = next((j for j, c in enumerate(columns) if c in ("STATE", "State")), None) if table != "node" else None
         for i in range(self.top[table], min(len(rows), self.top[table] + n)):
             y = y0 + 1 + i - self.top[table]
             row = rows[i]
@@ -351,11 +469,24 @@ class Slurme:
                 if is_cur and j == col_cur:  # the cell cursor, as in Slurman: the cell that s sorts by
                     self.put(y, x - 1, " " + cell(row[j], widths[j]) + " ", st["cell"])
                 else:
-                    self.put(y, x, cell(row[j], widths[j]), style)
+                    attr = style
+                    if j == state_col and not style:  # the state in its colour, off the cursor and selected rows
+                        attr = st.get(state_style(row[j]), 0)
+                    self.put(y, x, cell(row[j], widths[j]), attr)
                 x += widths[j] + 2
         if not rows:
             self.put(y0 + 1, 2, "(nothing to show)", curses.A_DIM)
         return f" row {row_cur + 1}/{len(rows)} " if rows else ""
+
+    def draw_message(self, y, right=""):
+        """The latest message (key hints, prompts, results, errors); `right` goes at the right end."""
+        W = self.scr.getmaxyx()[1]
+        with self.info_lock:
+            message = self.info[-1] if self.info else ""
+        room = W - 2 - (len(right) + 2 if right else 0)
+        self.put(y, 1, message[:room], self.style["error"] if "Error (" in message else B)
+        if right:
+            self.put(y, W - len(right) - 1, right, self.style["border"])
 
     def draw_footer(self, y):
         st = self.style
@@ -425,6 +556,10 @@ class Slurme:
 
     def action_abort(self):
         a = self.action
+        if self.pinned and self.active == "job" and a in ("job", "select"):  # back from gpustat to the job's log
+            self.pinned = None
+            self.write("Back to the log")
+            return
         if a == "delete":
             self.write("Delete: aborted")
             self.selected, self.delete_ids = [], ""
@@ -467,7 +602,7 @@ class Slurme:
 
     def action_refresh(self):
         self.fetch(self.action)
-        self.tab_prompt(self.action)  # clears the info box (unless verbose), leaving the tab's hint
+        self.tab_prompt(self.action)  # clears the messages (unless verbose), leaving the tab's hint
 
     def action_confirm(self):
         result = subprocess.run(["scancel", *self.delete_ids.split()], capture_output=True, text=True)
@@ -500,7 +635,9 @@ class Slurme:
 
         def work():
             try:
-                self.write(self.run(["srun", "--jobid", job, "--overlap", "gpustat"], timeout=3).rstrip())
+                out = self.run(["srun", "--jobid", job, "--overlap", "gpustat"], timeout=3).rstrip()
+                self.pinned = (job, f"gpustat on {job}", out.splitlines())  # in the box until the cursor moves on
+                self.write(f"gpustat on job {job}: shown below; q returns to the log")
             except Exception as e:
                 self.error("gpustat", e)
         threading.Thread(target=work, daemon=True).start()
@@ -559,7 +696,7 @@ class Slurme:
 
     def navigate(self, k):
         H, _ = self.scr.getmaxyx()
-        page = max(1, H - H // 5 - 10)  # the table's visible rows, less one
+        page = max(1, H - H // 5 - 11)  # the table's visible rows, less one
         moves = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0), curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1),
                  curses.KEY_PPAGE: (-page, 0), curses.KEY_NPAGE: (page, 0)}
         if k in moves:

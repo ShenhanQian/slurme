@@ -31,7 +31,7 @@ Options:
 - `-r RANGE` history range to load: `1 week` (default), `1 month`, `4 months`, `1 year`
 - `-t THEME` colour theme: `dark` (default; Slurman's look) or `light` (the same, mirrored for light
   terminals); also read from `$SLURME_THEME`
-- `-v` verbose: print every Slurm command to the info panel
+- `-v` verbose: show every Slurm command in the message line
 
 ## Keys
 
@@ -45,12 +45,12 @@ Options:
 | `s` | sort by the column under the cursor (again: reverse) |
 | `space` / `v` | select a job / invert the selection (selected rows are highlighted across the full width) |
 | `d`, then `Enter` | cancel the selected job(s); `q` aborts |
-| `l` | open the job's log in `less` (`F` follows new output, `q` returns) |
-| `G` | `gpustat` on the job's nodes |
+| `l` | open the job's full log in `less` (`F` follows new output, `q` returns); on the Jobs and History tabs the box below the table already shows the end of the hovered job's log |
+| `G` | `gpustat` on the job's nodes, shown in the box; `q` (or moving to another job) returns to the log |
 | `S` | shell on the job's node (`srun --overlap --pty`) |
-| `r` | refresh, and clear the info box |
+| `r` | refresh, and clear the message line |
 | `T` | switch between the dark and light theme |
-| `q` | back; on the Jobs tab, quit (`Ctrl-C` quits anywhere) |
+| `q` | back (from gpustat to the log, out of a selection or a delete); on the Jobs tab, quit (`Ctrl-C` quits anywhere) |
 
 The footer lists the keys that work in the current view.
 
@@ -63,8 +63,14 @@ Slurme reads three Slurm commands; check that they give sensible output on your 
 - `sacct` for past jobs
 
 Queries run in background threads, so the keys stay responsive while Slurm answers, and only the rows
-that fit on screen are drawn. `slurme -i 0 -v` disables auto refresh and prints every command it runs
-to the info panel. Errors appear in the info panel and are also written to `~/.slurme_error.log`.
+that fit on screen are drawn. `slurme -i 0 -v` disables auto refresh and shows every command it runs
+in the message line. Errors appear there too and are also written to `~/.slurme_error.log`.
+
+On the Jobs and History tabs the box below the table shows the end of the hovered job's log, so moving
+the cursor previews each job's output: for queued jobs its `StdOut` is found with `scontrol` in the
+background and cached, for past jobs it comes with `sacct`'s row. When the table is short the box takes
+the space below it; the GPUs tab has no box. The line above the footer always shows the latest message:
+key hints, prompts such as the delete confirmation, results and errors.
 
 ## Differences from Slurman
 
@@ -72,5 +78,5 @@ to the info panel. Errors appear in the info panel and are also written to `~/.s
 - Sorting is natural: durations by length, numbers by value (job IDs, priorities, `18/20`), empty
   values last.
 - Empty fields show empty instead of `nan`, and spaces inside job names are kept.
-- `q` on the Jobs tab quits; errors from `srun`/`scancel` go to the info panel instead of the screen.
+- `q` on the Jobs tab quits; errors from `srun`/`scancel` go to the message line instead of the screen.
 - No mouse support.
