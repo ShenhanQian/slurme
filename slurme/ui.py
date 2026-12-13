@@ -21,17 +21,18 @@ MAX_COL_WIDTH = 60
 
 # Two themes. Each element: (fg, bg) in the 256-colour palette, (fg, bg) for 8-colour terminals, and
 # attributes. "dark" is Slurman's look (Textual's dark theme: background #121212, primary #0178D4,
-# accent #ffa62b): a bold header strip, dimmed inactive tabs over a line highlighted blue under the
-# active one, a bold header band, a blue cell cursor, selected jobs bold on orange3, a white "Info" box
-# and keys in orange on #303030. "light" mirrors it: the greys inverted, the same blue and orange accents.
+# accent #ffa62b): a bold header strip with a second row in its colour, two-row tabs (as in slurm-pilot:
+# the active one in the page's background, opening onto the table, the others in the header strip's, so
+# only the cell cursor is blue), a bold header band, a blue cell cursor, selected jobs bold on orange3, a
+# white "Info" box and keys in orange on #303030. "light" mirrors it: the greys inverted, the same accents.
 B, R = curses.A_BOLD, curses.A_REVERSE
 K8, R8, G8, Y8, BL8, M8, C8, W8 = range(8)
 THEMES = {
     "dark": {
-        "base": ((253, 233), (W8, K8), 0), "title": ((253, 234), (W8, K8), B),
-        "tab": ((244, 233), (W8, K8), B), "tab_active": ((231, 32), (W8, BL8), B),
+        "base": ((253, 233), (W8, K8), 0), "title": ((253, 236), (W8, K8), B),
+        "tab": ((246, 236), (W8, K8), 0), "tab_active": ((253, 233), (W8, K8), B),
         "header": ((253, 233), (W8, K8), B),
-        "cursor": ((253, 234), (W8, K8), 0), "cell": ((231, 32), (W8, BL8), B),
+        "cursor": ((253, 236), (W8, K8), 0), "cell": ((231, 32), (W8, BL8), B),
         "selected": ((16, 221), (K8, Y8), B), "selected_cursor": ((16, 215), (K8, Y8), B),
         "key": ((221, 236), (Y8, K8), B), "label": ((253, 236), (W8, K8), 0),
         "border": ((255, 233), (W8, K8), 0), "box_title": ((255, 233), (W8, K8), B),
@@ -39,7 +40,7 @@ THEMES = {
     },
     "light": {
         "base": ((234, 231), (K8, W8), 0), "title": ((234, 254), (K8, W8), B),
-        "tab": ((244, 231), (K8, W8), B), "tab_active": ((234, 153), (K8, C8), B),
+        "tab": ((244, 254), (K8, W8), 0), "tab_active": ((234, 231), (K8, W8), B),
         "header": ((234, 231), (K8, W8), B),
         "cursor": ((234, 254), (K8, W8), 0), "cell": ((234, 153), (K8, C8), B),
         "selected": ((16, 221), (K8, Y8), B), "selected_cursor": ((16, 215), (K8, Y8), B),
@@ -51,7 +52,7 @@ THEMES = {
 DEFAULT_THEME = "dark"
 ELEMENTS = list(THEMES["dark"])
 # without colour support: attributes only, so the tabs, cursor and selection stay visible
-MONO = {"base": 0, "title": R | B, "tab": 0, "tab_active": R | B, "header": B,
+MONO = {"base": 0, "title": R | B, "tab": R, "tab_active": B, "header": B,
         "cursor": R, "cell": R | B, "selected": B, "selected_cursor": R | B, "key": R | B, "label": 0,
         "border": 0, "box_title": B, "error": B}
 
@@ -259,31 +260,36 @@ class Slurme:
         H, W = scr.getmaxyx()
         st = self.style
         tl, tr, bl, br, hz, vt = self.box
-        # header strip: title centred as in Slurman ("Slurman (v1.3.0)"), host and clock on the right
+        # header strip: "Slurme v0.2.2" centred, the version faint; host and clock on the right
         self.bar(0, st["title"])
-        title = f"Slurme (v{self.version})"
-        self.put(0, max(0, (W - len(title)) // 2), title, st["title"])
+        name, ver = "Slurme", f" v{self.version}"
+        title = name + ver
+        x = max(0, (W - len(title)) // 2)
+        self.put(0, x, name, st["title"])
+        self.put(0, x + len(name), ver, st["tab"])  # the inactive tabs' grey on the strip's colour
         if self.unicode:
             self.put(0, 1, "⭘", st["title"])  # Textual's header icon
         clock = f"{HOSTNAME} | {datetime.now():%H:%M:%S} "
         if len(clock) + len(title) + 4 < W:
             self.put(0, W - len(clock), clock, st["title"])
-        # tabs: equal widths, label centred; the active tab is tinted
+        # the header strip's second row, then two-row tabs: equal widths, label centred; the active one in the
+        # page's background, opening onto the table, the others in the header strip's colour
         s = self.stats
         labels = {"node": f"GPUs: {s.get('ngpus_avail', 0)}/{s.get('ngpus', 0)}",
                   "history": f"History: {s.get('nhistory_completed', 0)}/{s.get('nhistory', 0)}",
                   "job": f"Jobs: {s.get('njobs_running', 0)}/{s.get('njobs', 0)}"}
+        self.bar(1, st["title"])
         width = W // len(TAB_ORDER)
         for i, tab in enumerate(TAB_ORDER):  # the last tab takes the remainder
             w = width if i < len(TAB_ORDER) - 1 else W - i * width
-            active = tab == self.active
-            style = st["tab_active"] if active else st["tab"]
-            self.put(1, i * width, labels[tab][:w].center(w), style)
+            style = st["tab_active"] if tab == self.active else st["tab"]
+            for row, text in ((2, labels[tab][:w]), (3, "")):
+                self.put(row, i * width, text.center(w), style)
         # table, the Info box, footer
         footer_y = H - 1
         info_h = max(3, H // 5)
         top = footer_y - info_h - 2  # the box: top border, info_h lines, bottom border
-        position = self.draw_table(self.active, 2, top - 1) or ""
+        position = self.draw_table(self.active, 4, top - 1) or ""  # below the title strip and the tabs
         self.put(top, 0, tl + hz * (W - 2) + tr, st["border"])
         self.put(top, 2, " Info ", st["box_title"])
         if position:
@@ -553,7 +559,7 @@ class Slurme:
 
     def navigate(self, k):
         H, _ = self.scr.getmaxyx()
-        page = max(1, H - H // 5 - 8)
+        page = max(1, H - H // 5 - 10)  # the table's visible rows, less one
         moves = {curses.KEY_UP: (-1, 0), curses.KEY_DOWN: (1, 0), curses.KEY_LEFT: (0, -1), curses.KEY_RIGHT: (0, 1),
                  curses.KEY_PPAGE: (-page, 0), curses.KEY_NPAGE: (page, 0)}
         if k in moves:
