@@ -333,14 +333,19 @@ class Slurme:
             except curses.error:
                 default = curses.COLOR_BLACK
             rich = curses.COLORS >= 256
-        for i, name in enumerate(ELEMENTS, 1):
-            c256, c8, extra = theme[name]
+        entries = [(name, *theme[name]) for name in ELEMENTS]
+        # the state colours on the cursor row's background, so the cursor row keeps its state's colour
+        cur256, cur8, _ = theme["cursor"]
+        for name in STATE_STYLES:
+            (fg256, _), (fg8, _), extra = theme[name]
+            entries.append((name + "_cursor", (fg256, cur256[1]), (fg8, cur8[1]), extra))
+        for i, (name, c256, c8, extra) in enumerate(entries, 1):
             if colors:
                 fg, bg = c256 if rich else c8
                 curses.init_pair(i, default if fg == -1 else fg, default if bg == -1 else bg)
                 self.style[name] = curses.color_pair(i) | extra
             else:
-                self.style[name] = MONO[name]
+                self.style[name] = MONO[name.removesuffix("_cursor")] | (R if name.endswith("_cursor") else 0)
         self.scr.bkgd(" ", self.style["base"])  # the whole screen's background (Slurman paints #121212)
         self.box = "┌┐└┘─│" if self.unicode else "++++-|"
 
@@ -363,7 +368,7 @@ class Slurme:
         H, W = scr.getmaxyx()
         st = self.style
         tl, tr, bl, br, hz, vt = self.box
-        # header strip: "Slurme v0.2.3" centred, the version faint; host and clock on the right
+        # header strip: "Slurme v0.2.4" centred, the version faint; host and clock on the right
         self.bar(0, st["title"])
         name, ver = "Slurme", f" v{self.version}"
         title = name + ver
@@ -470,8 +475,10 @@ class Slurme:
                     self.put(y, x - 1, " " + cell(row[j], widths[j]) + " ", st["cell"])
                 else:
                     attr = style
-                    if j == state_col and not style:  # the state in its colour, off the cursor and selected rows
-                        attr = st.get(state_style(row[j]), 0)
+                    if j == state_col and not is_sel:  # the state in its colour, on plain and cursor rows
+                        name = state_style(row[j])
+                        if name:
+                            attr = st[name + "_cursor"] if is_cur else st[name]
                     self.put(y, x, cell(row[j], widths[j]), attr)
                 x += widths[j] + 2
         if not rows:
